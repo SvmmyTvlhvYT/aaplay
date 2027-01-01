@@ -1,0 +1,26 @@
+name: Build APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: Patch and build
+        run: |
+          curl -sSfL -o apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v2.10.0/apktool_2.10.0.jar
+          java -jar apktool.jar d -f -o work AAplay.apk
+          python3 patch.py
+          java -jar apktool.jar b work -o unsigned.apk
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          AJ=$(ls $ANDROID_HOME/platforms/*/android.jar | sort -V | tail -1)
+          mkdir classes dex
+          javac --release 8 -encoding utf-8 -cp $AJ -d classes java/*.java
+          $BT/d8 --min-api 26 --lib $AJ --output dex classes/com/cardash/launcher/*.class
+          cp dex/classes.dex classes6.dex
+          zip unsigned.apk classes6.dex
+          $BT/zipalign -f -p 4 unsigned.apk aligned.apk
+          $BT/apksigner sign --ks key.jks --ks-pass pass:android --out AAplay-patched.apk aligned.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: AAplay-patched, path: AAplay-patched.apk }
